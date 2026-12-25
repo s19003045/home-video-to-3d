@@ -1,0 +1,8 @@
+{
+  "name": "home-video-to-3d",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": { "test": "node --test skills/home-video-to-3d/scripts/starter.test.mjs skills/home-video-to-3d/scripts/video-sheets.test.mjs" }
+}

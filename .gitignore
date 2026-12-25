@@ -1,0 +1,5 @@
+node_modules/
+dist/
+# 影片與照片永遠不進版本控制（docs/ 的截圖是虛構的範例房子）
+media/
+public-repo/

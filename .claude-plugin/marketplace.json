@@ -1,0 +1,15 @@
+{
+  "name": "home-video-to-3d",
+  "description": "把居家影片做成有家人生活的卡通風 3D 房子",
+  "owner": { "name": "Gary Wu", "url": "https://github.com/s19003045" },
+  "plugins": [
+    {
+      "name": "home-video-to-3d",
+      "description": "把居家巡視影片或照片做成網頁上的卡通風 3D 房子，讓家人照一週作息在裡面生活，加上配樂與音效，並產生去掉私人資料的公開版。含 three.js 骨架、影片拆圖工具與整週模擬檢查。",
+      "source": "./",
+      "category": "development",
+      "author": { "name": "Gary Wu" },
+      "homepage": "https://github.com/s19003045/home-video-to-3d"
+    }
+  ]
+}
