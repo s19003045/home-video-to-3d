@@ -68,7 +68,7 @@ if (existsSync(check)) { const r = spawnSync(process.execPath, [check, '--quick'
 if (bad.length) fail([...bad.slice(0, 40), `共 ${bad.length} 處要處理，公開版還不能推送`]);
 console.log(`✓ 公開版沒有殘留的私人資料：${walk(OUT).length} 個檔案${existsSync(path.join(OUT, 'dist')) ? '（含打包後的 dist/）' : ''}，檢查了 ${forbid.length} 種字詞、影音檔、每個人與全家的出門時間`);
 // 名稱本身也會透露生活（「去健身房」「回診」），字詞掃描看不出來，所以列出來讓人看一遍
-const used = new Set(Object.values(theirs.WEEK).flat(3)), acts = Object.entries(theirActs), { ROOMS } = await load('public-repo/src/plan.js');
-console.log(`請看一遍，訪客會看到這些字：\n  房間：${ROOMS.map((r) => r.name).join('、')}\n  活動：${acts.map(([k, v]) => (v.text && v.text !== k ? `${k}（${v.text}）` : k)).join('、')}`);
+const used = new Set(Object.values(theirs.WEEK).flat(3)), acts = Object.entries(theirActs), { ROOMS } = await load('public-repo/src/plan.js'), { TOGETHER } = await load('public-repo/src/together.js');
+console.log(`請看一遍，訪客會看到這些字：\n  房間：${ROOMS.map((r) => r.name).join('、')}\n  活動：${acts.map(([k, v]) => (v.text && v.text !== k ? `${k}（${v.text}）` : k)).join('、')}\n  台詞：${Object.values(TOGETHER).flatMap((g) => g.rounds.flat().map((l) => l[3])).join('、') || '沒有'}`);
 const spare = acts.map(([k]) => k).filter((k) => !used.has(k)); if (spare.length) notes.push(`活動 ${spare.join('、')} 在公開版沒有人做，卻還寫在程式裡。會透露什麼的話，用 rules.mjs 的 only 拿掉`);
 for (const l of notes) console.log(`⚠ ${l}`);

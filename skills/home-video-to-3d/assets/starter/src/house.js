@@ -1,8 +1,9 @@
 // 牆、地板、天花板、門窗、窗簾與家具
 import * as THREE from 'three';
 import { T, H, CUT, WALLS, ROOMS, FURNITURE, CURTAINS, BOUNDS, MID, SIZE, wallPieces } from './plan.js';
-import { Builder, cut, glass } from './kit.js';
+import { Builder, cut, glass, material } from './kit.js';
 
+// 整間房子的底色。每個房間的地板與主色在 plan.js，天空與燈光在 daylight.js 的 LOOK，按鈕在 style.css 最上面
 const WALL = '#fbf0dc', BASE = '#7a5142', FRAME = '#f6f3ea', DOOR = '#eef0ea';
 
 export function buildHouse(scene) {
@@ -35,31 +36,36 @@ export function buildHouse(scene) {
   reg.cap = caps.build({ cast: false }); moving.push(reg.cap); scene.add(reg.cap);
 
   const flat = ([x0, z0, x1, z1], y, mat, down) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), mat); m.rotation.x = down ? Math.PI / 2 : -Math.PI / 2; m.position.set((x0 + x1) / 2, y, (z0 + z1) / 2); m.receiveShadow = !down; return m; };
-  reg.ceiling = new THREE.Group(); reg.ceilMat = new THREE.MeshBasicMaterial({ color: '#fdf6e8' });
+  reg.ceiling = new THREE.Group(); reg.ceilMat = new THREE.MeshBasicMaterial({ color: '#fdf6e8', shadowSide: THREE.DoubleSide });
   const slab = new Builder();
   for (const r of ROOMS) for (const q of r.rects) {
-    scene.add(flat(q, 0, new THREE.MeshLambertMaterial({ color: r.floor }))); reg.ceiling.add(flat(q, H - 0.005, reg.ceilMat, true));
+    scene.add(flat(q, 0, new THREE.MeshLambertMaterial({ color: r.floor }))); { const lid = flat(q, H - 0.005, reg.ceilMat, true); lid.castShadow = true; reg.ceiling.add(lid); } // 屋頂要擋陽光，不然走進去時太陽會直接穿過天花板照在地上
     slab.box(q[2] - q[0] + 0.3, 0.16, q[3] - q[1] + 0.3, '#e9d5ae', (q[0] + q[2]) / 2, -0.19, (q[1] + q[3]) / 2, { r: 0.05 });
   }
-  slab.cyl(9.5 * SIZE, 8.6 * SIZE, 0.7, '#a9d58f', MID[0], -0.9, MID[1], { seg: 64 }).cyl(8.7 * SIZE, 5.5 * SIZE, 1.8, '#c99f72', MID[0], -2.7, MID[1], { seg: 64 }); // 屋外的小島
-  for (const [x, z, k] of [[BOUNDS.x1 + 1.6, BOUNDS.z0 + 0.3, 1.1], [BOUNDS.x0 - 1.8, BOUNDS.z0 + 1.1, 1.2], [BOUNDS.x1 + 1.8, BOUNDS.z1 - 0.6, 0.95], [BOUNDS.x0 - 1.6, BOUNDS.z1 + 0.6, 1]]) slab.cyl(0.1 * k, 0.15 * k, k, '#a87850', x, -0.2, z).ball(0.7 * k, '#84c07a', x, 1.2 * k, z).ball(0.48 * k, '#9ccf80', x + 0.42 * k, k, z + 0.2 * k).ball(0.46 * k, '#b5dd95', x - 0.2 * k, 1.6 * k, z + 0.1 * k);
-  scene.add(slab.build(), reg.ceiling); moving.push(reg.ceiling);
+  outside(slab); scene.add(slab.build(), reg.ceiling); moving.push(reg.ceiling);
 
   // 窗簾：兩片布往兩邊收，位置在 plan.js 的 CURTAINS。開合程度由 life.curtainOpen 決定
   reg.curtains = {};
   for (const c of CURTAINS) {
-    const cloth = new THREE.MeshToonMaterial({ color: c.color, side: THREE.DoubleSide, clippingPlanes: [cut] }), pair = new THREE.Group();
+    const cloth = material({ color: c.color, side: THREE.DoubleSide, clippingPlanes: [cut] }), pair = new THREE.Group();
     const halves = [-1, 1].map((s) => { const g = new THREE.PlaneGeometry(1, c.h, 40, 1), a = g.attributes.position; g.translate(-s * 0.5, 0, 0); for (let i = 0; i < a.count; i++) a.setZ(i, Math.sin(a.getX(i) * 34) * 0.03); g.computeVertexNormals(); const m = new THREE.Mesh(g, cloth); m.position.x = (s * c.w) / 2; m.castShadow = true; pair.add(m); return m; });
     pair.position.set(c.x, c.y, c.z); pair.rotation.y = (c.ry * Math.PI) / 180; scene.add(pair); moving.push(pair);
     const room = (reg.curtains[c.room] ??= { k: 0, list: [], slide: (k) => room.list.forEach(([h, w]) => h.forEach((m) => (m.scale.x = (w / 2) * (1 - 0.78 * k)))) }); room.list.push([halves, c.w]); room.slide(0);
   }
 
-  for (const f of FURNITURE) { const m = MAKE[f.kind](new Builder(), f).build({ cast: f.kind !== 'rug', line: f.kind !== 'rug' }); m.position.set(f.x, 0, f.z); m.rotation.y = (f.ry * Math.PI) / 180; scene.add(m); }
+  for (const f of FURNITURE) { const m = (MAKE[f.kind] ?? block)(new Builder(), f).build({ cast: f.kind !== 'rug', line: f.kind !== 'rug' }); m.position.set(f.x, 0, f.z); m.rotation.y = (f.ry * Math.PI) / 180; scene.add(m); }
   return reg;
+}
+
+// 屋外：範例是浮在空中的小島和四棵樹。換成街道、海邊、太空都在這裡改
+function outside(slab) {
+  slab.cyl(9.5 * SIZE, 8.6 * SIZE, 0.7, '#a9d58f', MID[0], -0.9, MID[1], { seg: 64 }).cyl(8.7 * SIZE, 5.5 * SIZE, 1.8, '#c99f72', MID[0], -2.7, MID[1], { seg: 64 });
+  for (const [x, z, k] of [[BOUNDS.x1 + 1.6, BOUNDS.z0 + 0.3, 1.1], [BOUNDS.x0 - 1.8, BOUNDS.z0 + 1.1, 1.2], [BOUNDS.x1 + 1.8, BOUNDS.z1 - 0.6, 0.95], [BOUNDS.x0 - 1.6, BOUNDS.z1 + 0.6, 1]]) slab.cyl(0.1 * k, 0.15 * k, k, '#a87850', x, -0.2, z).ball(0.7 * k, '#84c07a', x, 1.2 * k, z).ball(0.48 * k, '#9ccf80', x + 0.42 * k, k, z + 0.2 * k).ball(0.46 * k, '#b5dd95', x - 0.2 * k, 1.6 * k, z + 0.1 * k);
 }
 
 // 家具：寬 w 沿 x、深 d 沿 z、正面朝 +z。形狀寧可簡單圓潤，靠配色與幾個特徵讓人認出是哪一件
 const BOOKS = ['#e8776a', '#f0a35e', '#f6cf6b', '#8fbf7f', '#5fa8a6', '#6f9fd1', '#9a86c4', '#f7efe0'];
+const block = (b, { w, d, color }) => b.box(w, 0.8, d, color, 0, 0, 0); // 還沒做樣子的家具先用方塊佔位，平面圖才能先給人看
 const legs = (b, w, d, h, c) => { for (const x of [-1, 1]) for (const z of [-1, 1]) b.cyl(0.028, 0.022, h, c, x * (w / 2 - 0.07), 0, z * (d / 2 - 0.07)); return b; };
 const MAKE = {
   table: (b, { w, d, color }) => legs(b, w, d, 0.7, color).box(w, 0.045, d, color, 0, 0.69, 0, { r: 0.02 }).cyl(0.07, 0.05, 0.13, '#ffffff', 0, 0.735, 0).ball(0.09, '#f7a8b8', 0, 0.94, 0).ball(0.06, '#ffd56b', 0.07, 0.9, 0.04),

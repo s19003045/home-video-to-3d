@@ -67,7 +67,7 @@ $('#sound').textContent = SOUND.off; $('#sound').onclick = () => audio.next();
 let shown = '';
 function hud() {
   const key = `${clock.day} ${Math.floor(clock.min)}`; if (key !== shown) { shown = key; $('#clock').textContent = `週${DAYS[clock.day]} ${toText(clock.min)}`; $('#slider').value = clock.min; [...$('#days').children].forEach((b, i) => b.setAttribute('aria-pressed', i === clock.day)); }
-  for (const w of life.people) { const t = life.textOf(w); if (w.shown !== t) { w.shown = t; w.card.lastChild.textContent = t; w.tag.textContent = `${w.name}・${t}`; w.half = w.tag.offsetWidth / 2; } }
+  for (const w of life.people) { const t = life.textOf(w), say = life.lineOf(w), k = say ?? t; if (w.shown !== k) { w.shown = k; w.card.lastChild.textContent = t; w.tag.textContent = say ?? `${w.name}・${t}`; w.tag.classList.toggle('say', !!say); w.half = w.tag.offsetWidth / 2; } } // 有話要說時，名牌換成台詞
 }
 
 // ---- 走動與點擊 ----
@@ -110,8 +110,10 @@ function listen(x, z) {
 }
 function resize() { renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', () => { resize(); if (mode !== 'walk' && !follow) fly(view(mode), 1); });
+// 所有的畫面都從 home.draw 畫出來。加後製（紙紋、暈光）時換掉它就好，截圖與量速度才會跟著一樣
+const draw = () => renderer.render(scene, camera);
 let last = performance.now(), slow = 0, frames = 0;
-function step(now) {
+function step(now, show = true) { // show 是 false 時只推時間不畫，連續推很多格時快很多
   const raw = now - last, dt = Math.max(0, Math.min(raw / 1000, 0.05)), t = now / 1000, snap = jumped; last = now; jumped = false;
   life.update(dt); hud();
   const lit = new Set(life.people.filter((w) => !w.away && w.def.kind !== 'sleep').map((w) => roomAt(w.x, w.z))); if (mode === 'walk') lit.add(roomAt(eye.x, eye.z));
@@ -129,22 +131,22 @@ function step(now) {
   if (Math.abs(wallH - wallTo) > 0.002) { wallH += (wallTo - wallH) * Math.min(1, dt * 7); dirty = true; }
   cut.constant = wallH; reg.cap.position.y = wallH - 0.012; reg.cap.visible = mode !== 'walk'; reg.ceiling.visible = mode === 'walk';
   audio.update(listen, snap);
-  if (dirty) { renderer.shadowMap.needsUpdate = true; dirty = false; }
-  renderer.render(scene, camera);
+  if (show) { if (dirty) { renderer.shadowMap.needsUpdate = true; dirty = false; } home.draw(); }
   for (const r of ROOMS) { const [x, y] = project(d3.set(r.at[0], 0, r.at[1])); place(r.tag, mode === 'plan' && !follow, x, y); }
   // 名牌：由下往上排，會疊到的就往上推
   const rows = []; for (const w of life.people) { if (!w.body.root.visible) { place(w.tag, false); continue; } w.body.head.getWorldPosition(d3); d3.y += 0.5; const [x, y, front] = project(d3), on = front && (mode !== 'walk' || roomAt(w.x, w.z) === roomAt(eye.x, eye.z)); on ? rows.push({ w, x, y }) : place(w.tag, false); }
   rows.sort((a, b) => b.y - a.y).forEach((r, i) => { for (const o of rows.slice(0, i)) if (Math.abs(o.x - r.x) < o.w.half + r.w.half + 4 && Math.abs(o.y - r.y) < 28) r.y = o.y - 28; place(r.w.tag, true, r.x, r.y); });
   if (raw < 250 && ++frames && (slow += raw) && frames >= 50) { if (slow / frames > 30 && ratio > 0.8) { ratio = Math.max(0.8, ratio * 0.82); resize(); } frames = slow = 0; } // 跑不順就降低解析度
 }
+// 一打開就是現在的時刻。店面、舞台這種有固定時段的，改成最想讓人先看到的那一刻，例如 jump(0, 8 * 60)，不然晚上打開是空的
 { const d = new Date(); jump((d.getDay() + 6) % 7, d.getHours() * 60 + d.getMinutes()); }
 resize(); setRate(0); setPlay(true); setMode('model', null, true); if (audio.asleep) say('點一下畫面，就會有聲音');
-renderer.setAnimationLoop(step);
+renderer.setAnimationLoop((now) => step(now));
 
 // 給檢查用的把手（scripts/contact-sheet.js 與瀏覽器主控台）。
 // cost()：畫一格要幾毫秒。分頁在背景時瀏覽器會把每秒格數壓到個位數，量格數不準，要這樣直接量；
 // 前 5 格先暖機不算，換了看法後第一格要編譯著色器，會慢好幾倍
 window.home = {
-  THREE, scene, camera, renderer, life, audio, reg, step, setMode, setPlay, setRate, jump, visit, stand, ROOMS,
-  cost(n = 20) { const gl = renderer.getContext(), px = new Uint8Array(4), go = (k) => { const t0 = performance.now(); for (let i = 0; i < k; i++) { renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); } return (performance.now() - t0) / k; }; go(5); const ms = go(n); return { ms: +ms.toFixed(1), calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }; },
+  THREE, scene, camera, renderer, life, audio, reg, draw, step, setMode, setPlay, setRate, jump, visit, stand, ROOMS,
+  cost(n = 20) { const gl = renderer.getContext(), px = new Uint8Array(4), go = (k) => { const t0 = performance.now(); for (let i = 0; i < k; i++) { renderer.shadowMap.needsUpdate = true; home.draw(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); } return (performance.now() - t0) / k; }; go(5); const ms = go(n); return { ms: +ms.toFixed(1), calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }; },
 };

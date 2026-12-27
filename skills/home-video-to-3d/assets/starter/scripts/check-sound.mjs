@@ -4,6 +4,7 @@
 import { RATE } from '../src/synth.js';
 import { LOOP, HIT, SOUND, makeTurns } from '../src/sfx.js';
 import { SONG } from '../src/music.js';
+import { TOGETHER } from '../src/together.js';
 
 const db = (x) => 20 * Math.log10(Math.max(x, 1e-6));
 export function measure(d) {
@@ -26,6 +27,7 @@ for (const [set, long] of [[LOOP, true], [HIT, false]]) for (const [name, [make,
   rows.push({ 聲音: name, 種類: long ? '持續' : '單次', 峰值dBFS: +out.toFixed(1), 亮度Hz: r.bright, 起音ms: long ? '' : r.attack });
 }
 for (const [pose, s] of Object.entries(SOUND)) { if (s.loop && !LOOP[s.loop]) bad.push(`${pose} 用了不存在的聲音 ${s.loop}`); if (s.beat && !HIT[s.beat[0]]) bad.push(`${pose} 用了不存在的聲音 ${s.beat[0]}`); }
+for (const [name, { long, sounds = [] }] of Object.entries(TOGETHER)) for (const [from, kind] of sounds) { if (!HIT[kind]) bad.push(`together.js 的 ${name} 用了不存在的聲音 ${kind}`); if (from >= long) bad.push(`together.js 的 ${name}：第 ${from} 秒的聲音超出一輪的 ${long} 秒`); }
 SONG.forEach(([, tune], i) => { const beats = tune.split(' ').reduce((s, p) => s + +p.split(':')[1], 0); if (Math.abs(beats - 4) > 1e-6) bad.push(`配樂第 ${i + 1} 小節是 ${beats} 拍，不是 4 拍`); });
 const one = crowded(1, [2, 3.5]), three = crowded(3, [2, 3.5]);
 if (three.hits > one.hits * 1.4 || three.gap < 1.9) bad.push(`三個人同時做同一件事時沒有輪流發聲：一個人 ${one.hits} 次、三個人 ${three.hits} 次，最短間隔 ${three.gap.toFixed(2)} 秒`);

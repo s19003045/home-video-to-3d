@@ -2,12 +2,15 @@
 // spot = [位置 x, z, 先走到這裡再就位的 x, z, 面向幾度]；角度與 plan.js 相同（0 南、90 東、180 北、-90 西）
 // by：固定給某個人的位置；spots：先到先用的位置。y：離地多高（躺在床上）
 // seat：坐多高；每個位置高度不同時用 seats，順序跟 spots 一樣（配 by 時寫成 { 誰: 高度 }）
-// pose 要在 people.js 的 POSE 裡有：stand walk wash cook reach sit eat read write type sleep。躺著的人面向要跟床的 ry 相同
+// pose 要在 people.js 的 POSE 裡有：stand walk wash cook reach sit eat read write type sleep hug。躺著的人面向要跟床的 ry 相同
+// together：和別人一起做的事，填 together.js 裡的組名；role：誰演哪個角色
+// text：畫面上顯示的字，沒寫就用活動名稱。不想先說破的事（準備驚喜、記得他喝什麼）可以寫得含蓄一點
+// near：這一組人故意靠到多近（公尺）。沒寫的話，兩個人不到 0.4 公尺會被當成不小心疊在一起
 import { FRONT } from './plan.js';
 
 const S = 0, E = 90, N = 180, W = -90;
 const SEAT = { mom: [-2.72, 1.2, -2.72, 0.85, S], kid: [-2.08, 1.2, -2.08, 0.85, S], dad: [-2.4, 2.6, -2.4, 2.95, N] };
-const OUT = [[...FRONT.out, ...FRONT.in, FRONT.deg]]; // 出門：從大門走出去
+const OUT = [[...FRONT.out, ...FRONT.in, FRONT.deg]]; // 出門：從大門走出去，走到第一組座標就不見；回來時從同一道門進來。有好幾道門時，每一種外出各寫各的門
 const eat = { by: SEAT, pose: 'eat', seat: 0.46, kind: 'meal' };
 const away = (text) => ({ spots: OUT, pose: 'stand', kind: 'out', text });
 
@@ -20,6 +23,7 @@ export const ACTS = {
   看書: { spots: [[1.38, 2.2, 0.9, 2.2, W], [1.38, 3, 0.9, 3, W], [0.35, 2.6, 0.35, 2.4, E]], pose: 'read', seats: [0.42, 0.42, 0.12], kind: 'hobby' },
   寫作業: { by: { kid: [1.62, -2.2, 1.85, -2.2, W] }, pose: 'write', seat: 0.46, kind: 'work' },
   用電腦: { spots: [[3.6, 0.84, 3.6, 1.1, N]], pose: 'type', seat: 0.46, kind: 'work' },
+  道晚安: { by: { kid: [0.15, 1.1, -0.25, 1.1, E], mom: [0.45, 1.1, 0.85, 1.1, W] }, pose: 'hug', kind: 'family', together: 'goodnight', near: 0.28, role: { mom: 'big', kid: 'small' } },
   拉開窗簾: { spots: [[-0.25, 3.62, -0.25, 3.45, S]], pose: 'reach', kind: 'chore', curtain: ['living', true] },
   收窗簾: { spots: [[-0.25, 3.62, -0.25, 3.45, S]], pose: 'reach', kind: 'chore', curtain: ['living', false] },
   上班: away('在公司'), 上學: away('在學校'), 出門走走: away('出門走走'),

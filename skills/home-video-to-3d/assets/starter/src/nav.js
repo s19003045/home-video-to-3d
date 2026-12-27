@@ -1,4 +1,5 @@
-// 走路的路徑：把地面切成小格，避開牆與家具，再把折線拉直
+// 走路的路徑：把地面切成小格，避開牆與家具，再把折線拉直。
+// solids 是矩形 { x0, x1, z0, z1 } 或圓形 { x, z, r }（池塘、樹）；r 是人的半徑，cell 是格子大小
 export function makeNav(solids, { x0, x1, z0, z1 }, { r = 0.15, cell = 0.08 } = {}) {
   const W = Math.ceil((x1 - x0) / cell), D = Math.ceil((z1 - z0) / cell), cost = new Float32Array(W * D);
   const px = (i) => x0 + ((i % W) + 0.5) * cell, pz = (i) => z0 + (Math.floor(i / W) + 0.5) * cell;
@@ -7,11 +8,11 @@ export function makeNav(solids, { x0, x1, z0, z1 }, { r = 0.15, cell = 0.08 } = 
   // 離最近的牆或家具多遠
   const dist = (x, z) => {
     let d = 9;
-    for (const s of solids) d = Math.min(d, Math.hypot(x - Math.max(s.x0, Math.min(x, s.x1)), z - Math.max(s.z0, Math.min(z, s.z1))));
+    for (const s of solids) d = Math.min(d, s.r ? Math.max(0, Math.hypot(x - s.x, z - s.z) - s.r) : Math.hypot(x - Math.max(s.x0, Math.min(x, s.x1)), z - Math.max(s.z0, Math.min(z, s.z1))));
     return d;
   };
   // 0 是不能走；貼著家具走比較貴，路線才會自然地走在中間
-  for (let i = 0; i < W * D; i++) { const d = dist(px(i), pz(i)); cost[i] = d < r ? 0 : d < 0.3 ? 1 + (0.3 - d) * 6 : 1; }
+  for (let i = 0; i < W * D; i++) { const d = dist(px(i), pz(i)); cost[i] = d < r ? 0 : d < 2 * r ? 1 + ((2 * r - d) / r) * 0.9 : 1; }
 
   // 目標剛好在家具邊緣時，找旁邊最近的空格
   function free(x, z) {

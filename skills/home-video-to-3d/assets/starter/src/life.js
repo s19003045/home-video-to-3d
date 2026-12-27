@@ -1,15 +1,17 @@
 // 讓家人照作息過日子：時鐘、走路、就位、開關門。只算數字、不碰 three.js，
 // 所以一整週可以在 node 裡幾秒鐘走完（scripts/check.mjs），不必開瀏覽器盯著看
 import { ACTS, spotsOf } from './activities.js';
-import { solids, BOUNDS, DOORS, FRONT } from './plan.js';
+import { TOGETHER, roundAt } from './together.js';
+import { solids, BOUNDS, DOORS } from './plan.js';
 import { makeNav } from './nav.js';
 
 const rad = (deg) => (deg * Math.PI) / 180;
 const toward = (a, b, k) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return a + d * k; };
 
-export function makeLife(family, { blocksOf, actAt }) {
-  const nav = makeNav(solids(), BOUNDS), clock = { day: 0, min: 420, playing: true, rate: 1 };
-  const people = family.map((f) => ({ ...f, x: 0, z: 0, ry: 0, y: 0, act: '', def: null, spot: null, path: [], walking: false, away: false, stride: 0, here: 0, far: 0, stuck: false }));
+// size：{ r: 人的半徑, cell: 格子大小 }，公尺。房間裡用預設值；小鎮這種大地方兩個都放大，不然會算很久
+export function makeLife(family, { blocksOf, actAt }, size) {
+  const nav = makeNav(solids(), BOUNDS, size), clock = { day: 0, min: 420, playing: true, rate: 1 };
+  const people = family.map((f) => ({ ...f, x: 0, z: 0, ry: 0, y: 0, act: '', def: null, spot: null, path: [], walking: false, away: false, stride: 0, here: 0, far: 0, stuck: false, duo: null }));
   const by = Object.fromEntries(people.map((w) => [w.id, w]));
   const doors = Object.fromEntries(DOORS.filter((d) => d.name).map((d) => [d.name, { ...d, open: false }]));
 
@@ -20,18 +22,18 @@ export function makeLife(family, { blocksOf, actAt }) {
   }
   function begin(w, act, snap) {
     if (w.act === act && !snap) return;
-    const old = w.spot, wasAway = w.away, def = ACTS[act];
+    const old = w.spot, def = ACTS[act];
     Object.assign(w, { act, def, spot: claim(w, def), away: false, here: 0 });
     const [x, z, ax, az, deg] = w.spot;
     if (snap || !old) { Object.assign(w, { x, z, y: def.y ?? 0, ry: rad(deg), walking: false, path: [], away: def.kind === 'out', here: 99, stuck: false }); return; } // 跳時間：每一項都要直接就位，漏掉高度的話睡覺的人會有一瞬間陷在床裡
-    if (!w.walking && old[0] === x && old[1] === z) return; // 原地換一件事做
-    if (wasAway) [w.x, w.z] = FRONT.out;
-    // 走到一半改變主意就從現在的位置出發；否則先退回原本那個位置的出入點，才不會穿過桌子
-    const start = wasAway ? FRONT.in : w.walking ? [w.x, w.z] : [old[2], old[3]], mid = nav.path(...start, ax, az);
+    if (!w.walking && old[0] === x && old[1] === z) { w.away = def.kind === 'out'; return; } // 原地換一件事做。人在外面又接著另一件外面的事，要繼續待在外面，不然會憑空站在門口
+    // 走到一半改變主意就從現在的位置出發；否則先退回原本那個位置的出入點，才不會穿過桌子。從外面回來也一樣：從剛才出去的那道門進來
+    const start = w.walking ? [w.x, w.z] : [old[2], old[3]], mid = nav.path(...start, ax, az);
     w.path = [...(mid ?? [start, [ax, az]]), [x, z]]; w.walking = true; w.stuck = !mid;
     w.far = w.path.reduce(([d, px, pz], [qx, qz]) => [d + Math.hypot(qx - px, qz - pz), qx, qz], [0, w.x, w.z])[0];
   }
-  const sync = (snap) => { if (snap) for (const w of people) w.def = w.spot = null; for (const w of people) begin(w, actAt(w.id, clock.day, clock.min).act, snap); };
+  const secs = Object.fromEntries(Object.keys(TOGETHER).map((k) => [k, 0])); // 每一組人一起做了幾秒
+  const sync = (snap) => { if (snap) { for (const w of people) w.def = w.spot = w.duo = null; for (const k in secs) secs[k] = 0; } for (const w of people) begin(w, actAt(w.id, clock.day, clock.min).act, snap); };
   function seek(day, min) { const jump = day !== clock.day || Math.abs(min - clock.min) > 6; clock.day = day; clock.min = Math.max(0, Math.min(1439.9, min)); sync(jump); }
 
   // 窗簾這類會留下結果的東西，由「當天到現在為止最近一次的動作」推算，不另外記狀態；
@@ -43,6 +45,16 @@ export function makeLife(family, { blocksOf, actAt }) {
     if (!today.length) return clock.min >= 420 && clock.min < 1110; // 作息裡沒有人負責的窗簾，白天自己開、傍晚自己關
     return today.reduce((on, e) => (e.from <= clock.min && !coming(e) ? e.open : on), false);
   };
+
+  // 一起做的事：兩個人以上就位才開始數，每個人拿到同一個時鐘。數的是真實秒數，快轉時動作才不會變成快動作
+  function meet(dt) {
+    for (const w of people) w.duo = null;
+    for (const name in secs) {
+      const here = people.filter((w) => !w.away && !w.walking && w.here > 0.3 && w.def.together === name); if (here.length < 2) { secs[name] = 0; continue; }
+      const now = roundAt(name, (secs[name] += dt), clock.day); for (const w of here) w.duo = { ...now, name, secs: secs[name], role: w.def.role?.[w.id] ?? w.id, others: here.filter((o) => o !== w) };
+    }
+  }
+  const lineOf = (w) => w.duo?.lines.find(([from, to, role]) => role === w.duo.role && w.duo.q >= from && w.duo.q < to)?.[3] ?? null; // 現在要說的話，沒有就是 null
 
   // 快轉或事情很短時走快一點，否則人永遠在路上；1 倍速最快每秒 1.9 公尺，快轉時 8 公尺
   const hurry = (w) => { const b = actAt(w.id, clock.day, clock.min); return Math.min(clock.rate > 1 ? 8 : 1.9, (w.far * clock.rate) / (0.5 * (b.to - b.from))); };
@@ -65,14 +77,15 @@ export function makeLife(family, { blocksOf, actAt }) {
       w.here = w.walking ? 0 : w.here + dt * pace;
       w.ry = toward(w.ry, face, k); w.y += ((w.walking ? 0 : w.def.y ?? 0) - w.y) * k;
     }
+    meet(dt);
     // 有人走近門就開，走遠再關；有人在裡面洗澡時關著
     for (const d of Object.values(doors)) {
       const busy = people.some((w) => !w.away && !w.walking && w.def.shut === d.name);
       d.open = !busy && people.some((w) => !w.away && w.walking && Math.hypot(w.x - d.x, w.z - d.z) < (d.open ? 1.25 : 0.95));
     }
   }
-  const textOf = (w) => (w.away ? w.def.text : w.act);
+  const textOf = (w) => (w.away || w.def.kind !== 'out' ? w.def.text ?? w.act : w.act); // 畫面上顯示的字：活動寫了 text 就用它，沒寫就用活動名稱
   const seatOf = (w) => w.def.seats?.[w.def.by ? w.id : w.def.spots.indexOf(w.spot)] ?? w.def.seat ?? 0;
   sync(true);
-  return { clock, people, by, doors, nav, seek, update, curtainOpen, textOf, seatOf };
+  return { clock, people, by, doors, nav, seek, update, curtainOpen, textOf, lineOf, seatOf };
 }

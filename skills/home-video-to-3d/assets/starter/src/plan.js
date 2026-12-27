@@ -58,6 +58,7 @@ export const FURNITURE = [
 ];
 
 // 窗簾：掛在哪一間、中心位置、布的寬與高、朝向（跟家具一樣，正面朝屋內）。沒有窗簾就留空陣列
+// 一天開關超過兩次會被當成寫錯；本來就要開很多次（店面、舞台的布幕）就加 times: 次數
 export const CURTAINS = [
   { room: 'living', x: -0.25, y: 1.5, z: 3.86, w: 2.5, h: 1.5, ry: 180, color: '#f6b8a4' },
 ];
@@ -103,11 +104,13 @@ export const MID = [(BOUNDS.x0 + BOUNDS.x1) / 2, (BOUNDS.z0 + BOUNDS.z1) / 2];
 // 房子多大（範例是 1）：鏡頭多遠、影子範圍、屋外的小島與樹都照這個比例，換成大一點的房子才不會撞到樹
 export const SIZE = (Math.hypot(BOUNDS.x1 - BOUNDS.x0, BOUNDS.z1 - BOUNDS.z0) / 2 + 3.65) / 9.51;
 
-// 出門與回家走的那道門，名字一定要叫「大門」。out 是門外、in 是門內，朝外的方向由房子的中心推算
+// 角色出門與回來走哪一道門：寫 WALLS 裡那道門的名字，例如「氣閘」「店門」。out 是門外、in 是門內，朝外的方向由房子的中心推算
+const ENTRY = '大門';
 export const FRONT = (() => {
-  const d = DOORS.find((o) => o.name === '大門'); if (!d) throw new Error('plan.js 的 WALLS 裡沒有名叫「大門」的門，家人不知道從哪裡進出');
+  const d = DOORS.find((o) => o.name === ENTRY); if (!d) throw new Error(`plan.js 的 WALLS 裡沒有名叫「${ENTRY}」的門，角色不知道從哪裡進出。門改了名字的話，ENTRY 也要一起改`);
   const side = Math.sign(d.at - (d.axis === 'x' ? MID[1] : MID[0])), at = (k) => (d.axis === 'x' ? [d.x, d.z + side * k] : [d.x + side * k, d.z]);
-  return { out: at(1), in: at(-0.4), deg: d.axis === 'x' ? (side > 0 ? 0 : 180) : side * 90 };
+  return { out: at(1), in: at(-0.4), // 走到門外 1 公尺就消失；想看他們走遠或從街上走過來，把 1 改大
+    deg: d.axis === 'x' ? (side > 0 ? 0 : 180) : side * 90 };
 })();
 
 // L 形的房間：標籤、燈與鏡頭都對準最大的那一塊

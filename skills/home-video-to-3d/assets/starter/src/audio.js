@@ -4,7 +4,7 @@ import { effects } from './sfx.js';
 
 const KEY = 'home-3d-sound', NEXT = { all: 'fx', fx: 'off', off: 'all' };
 export function makeAudio(life, onChange) {
-  let ctx = null, music, song, fx, master, timer = 0, next = 0, tail = 0, sleep = 0, state = 'off', keep = 'all';
+  let ctx = null, music, song, fx, master, timer = 0, next = 0, tail = 0, sleep = 0, state = 'off', keep = 'all'; // 第一次打開的人聽到什麼：all 有配樂、fx 只有生活聲音、off 安靜
   try { keep = localStorage.getItem(KEY) ?? 'all'; } catch { /* 直接用檔案開啟時，有些瀏覽器不能存 */ } if (!NEXT[keep]) keep = 'all';
   const ramp = (p, v, s) => { const t = ctx.currentTime; p.cancelScheduledValues(t); p.setValueAtTime(p.value, t); p.linearRampToValueAtTime(v, t + s); };
   function build() {

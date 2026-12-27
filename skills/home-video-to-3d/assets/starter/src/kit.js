@@ -1,4 +1,5 @@
-// 卡通風的積木工具：把很多圓角小零件併成一個 mesh，套上四階色的卡通材質與深棕色描邊
+// 積木工具：把很多小零件併成一個 mesh，套上材質與描邊。範例是四階色的卡通風，這是預設值，不是規定。
+// 想換風格就改 material() 與描邊：牆、家具、人物、窗簾的材質都從這裡來（地板與天花板是一大片平面，在 house.js 另外設）
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -12,8 +13,9 @@ export const cut = new THREE.Plane(new THREE.Vector3(0, -1, 0), H + 0.01);
 const ramp = new THREE.DataTexture(new Uint8Array([120, 120, 205, 255]), 4, 1, THREE.RedFormat);
 ramp.minFilter = ramp.magFilter = THREE.NearestFilter; ramp.needsUpdate = true;
 const clip = { clippingPlanes: [cut], clipShadows: true };
-const toon = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: ramp });
-const toonCut = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: ramp, ...clip });
+// shadowSide 要兩面都算：預設只用背面算影子，牆角與牆腳會漏出一條亮線
+export const material = (extra) => new THREE.MeshToonMaterial({ gradientMap: ramp, shadowSide: THREE.DoubleSide, ...extra });
+const toon = material({ vertexColors: true }), toonCut = material({ vertexColors: true, ...clip });
 
 // 描邊：同一個形狀沿法線往外推一點、只畫背面。粗細跟距離成正比但有上限，遠看不會糊成一團。
 // 自己寫的 shader 要被剖切，除了 clippingPlanes 還要 clipping: true 與那四個 #include；
@@ -47,6 +49,7 @@ const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(
 // 座標慣例：x、z 是中心，y 是底部（球是中心）；物件正面朝 +z
 export class Builder {
   parts = [];
+  // 只留 position 與 normal，貼圖座標（uv）會丟掉，零件才能合併。要紙紋、木紋時，在 material() 裡用 position 算，不要靠 uv
   add(geo, color, x = 0, y = 0, z = 0, { rx = 0, ry = 0, rz = 0, scale } = {}) {
     const g = geo.index ? geo.toNonIndexed() : geo;
     for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal') g.deleteAttribute(name);

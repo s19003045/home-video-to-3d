@@ -1,4 +1,5 @@
 // 生活音效：照每個人正在做的事發聲，離鏡頭越近越清楚
+import { TOGETHER } from './together.js';
 import { RATE, rnd, white, paint, bump, low, high, osc, loop } from './synth.js';
 
 // 持續的聲音與一下一下的聲音：[產生方式, 音量]
@@ -52,6 +53,7 @@ export function effects(ctx, out, life) {
       const still = life.people.filter((w) => !w.away && !w.walking && w.here > 0.4);
       for (const w of still) { const k = SOUND[w.def.pose]?.beat?.[0]; if (k) crowd[k] = (crowd[k] ?? 0) + 1; }
       for (const w of still) { const s = SOUND[w.def.pose]; if (w.def.hidden) add('shower', w.x, w.z); if (s?.loop) add(s.loop, w.x, w.z); if (s?.beat && turns(w.id, s.beat[0], crowd[s.beat[0]], s.beat.slice(1), now)) at(s.beat[0], w.x, w.z); }
+      for (const name in TOGETHER) { const w = life.people.find((o) => o.duo?.name === name); TOGETHER[name].sounds?.forEach(([from, kind], i) => { const past = !!w && w.duo.q >= from; if (changed(`${name}${i}`, past) && past && !jumped) at(kind, w.x, w.z); }); } // 一起做的事：看共用的時鐘
       for (const w of life.people) if (changed(`s${w.id}`, Math.floor(w.stride / Math.PI)) && w.walking && !jumped) at('step', w.x, w.z, 0.42); // 腳步各走各的，不用輪流
       for (const d of Object.values(life.doors)) if (changed(d.name, d.open) && !jumped) at('door', d.x, d.z, 0.7);
       for (const [k, [g, pan]] of want) { let l = loops.get(k); if (!l) { l = chain(buffer(k, LOOP[k][0]), 0, pan); l.s.loop = true; l.s.start(); loops.set(k, l); } l.idle = 0; l.a.gain.setTargetAtTime(g * LOOP[k][1], now, 0.18); l.p.pan.setTargetAtTime(pan, now, 0.15); }
